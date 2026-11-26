@@ -13,14 +13,14 @@ const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search), LIVE = Q.has('live');
 const SIZE = [512, 640, 800, 1024].includes(+Q.get('size')) ? +Q.get('size') : 512;
 const poster = $('poster');
-let c = $('c'), gl = null, ready = false, failed = false, pr = null, blit = null, buf = null, fbo = null, tex = [], baked = 0, NB = 72, uT, uF, uA, uK;
-let raf = 0, playing = false, wanted = true, t0 = 0, last = 0;
+let c = $('c'), gl = null, ready = false, video = null, pr = null, blit = null, buf = null, fbo = null, tex = [], baked = 0, NB = 72, uT, uF, uA, uK;
+let raf = 0, playing = false, wanted = false, t0 = 0, last = 0;                 // paused until the first tap
 const VS = '#version 300 es\nlayout(location=0) in vec2 p;void main(){gl_Position=vec4(p,0,1);}';
-function stop() { playing = false; cancelAnimationFrame(raf); raf = 0; }
+function stop() { playing = false; cancelAnimationFrame(raf); raf = 0; if (video) video.pause(); }
 function fallback() {                                          // no WebGL2, or the shader does not compile here: the same loop as video
-  failed = true;
-  const v = document.createElement('video'); v.src = 'shader.mp4'; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
-  poster.replaceWith(v); c.hidden = true;
+  video = document.createElement('video'); video.src = 'shader.mp4'; video.muted = true; video.loop = true; video.playsInline = true;
+  video.preload = 'auto'; video.poster = 'poster.png';
+  poster.replaceWith(video); c.hidden = true;
 }
 function release() {
   stop();
@@ -38,7 +38,7 @@ function program(fsrc) {
 function setup() {
   const w = SIZE, h = w * 640 / 1024;
   if (ready) return true;
-  if (failed) return false;
+  if (video) return false;
   release();
   if (gl && gl.isContextLost()) gl = null;
   if (!gl && c.dataset.used) { const n = c.cloneNode(false); c.replaceWith(n); c = n; }
@@ -101,7 +101,8 @@ function tick(now) {
 }
 function start() {
   if (playing || !wanted || document.hidden) return;
-  if (!setup()) return;
+  if (video) { playing = true; video.play().catch(() => { playing = false; }); return; }   // fallback: the same taps drive the video
+  if (!setup()) { if (video) start(); return; }
   playing = true;
   const now = performance.now();
   t0 = baked === NB ? now - (((last - t0) / 1000) % LOOP) * 1000 : now;     // resume where it stopped
@@ -111,6 +112,5 @@ function start() {
 addEventListener('click', () => { if (playing) { wanted = false; stop(); } else { wanted = true; start(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 addEventListener('pagehide', dispose);
-start();
 </script>
 </html>
